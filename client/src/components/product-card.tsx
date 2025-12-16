@@ -14,20 +14,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const { addToCart } = useStore();
 
   return (
-    <Card className="group overflow-hidden border-none shadow-sm hover:shadow-md transition-shadow duration-300 rounded-none bg-card">
-      <div className="relative aspect-square overflow-hidden bg-muted">
+    <Card className="group overflow-hidden border-none shadow-none hover:shadow-xl transition-all duration-300 rounded-none bg-white">
+      <div className="relative aspect-square overflow-hidden bg-gray-50 p-6 flex items-center justify-center">
         <img 
           src={product.image} 
           alt={product.name}
-          className="object-cover w-full h-full transition-transform duration-500 group-hover:scale-105"
+          className="object-contain w-full h-full transition-transform duration-500 group-hover:scale-105"
         />
-        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors duration-300" />
         
-        <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-2 opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300">
+        <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-2 opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 z-10">
           <Button 
             size="icon" 
-            variant="secondary" 
-            className="rounded-full shadow-lg hover:bg-white hover:text-black transition-colors"
+            variant="default" 
+            className="rounded-full shadow-lg bg-primary hover:bg-primary/90 text-white"
             onClick={(e) => {
               e.preventDefault();
               addToCart(product);
@@ -46,24 +45,33 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           </Link>
         </div>
 
-        {product.stock < 5 && (
-          <Badge variant="destructive" className="absolute top-2 right-2 rounded-sm text-xs px-2 py-0.5 uppercase tracking-wide">
+        {product.stock < 10 && (
+          <Badge variant="destructive" className="absolute top-2 right-2 rounded-none text-[10px] px-2 py-0.5 uppercase tracking-wide font-bold">
             Low Stock
           </Badge>
         )}
       </div>
       
-      <CardContent className="pt-4 pb-2 px-0">
-        <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">{product.category}</p>
+      <CardContent className="pt-4 pb-2 px-4">
+        <p className="text-xs text-primary font-bold uppercase tracking-widest mb-1">{product.category}</p>
         <Link href={`/product/${product.id}`}>
-          <h3 className="font-serif text-lg font-medium leading-tight mb-1 group-hover:underline decoration-1 underline-offset-4 cursor-pointer">
+          <h3 className="font-heading text-lg font-bold leading-tight mb-1 group-hover:text-primary transition-colors cursor-pointer uppercase">
             {product.name}
           </h3>
         </Link>
+        {product.features && (
+          <div className="flex flex-wrap gap-1 mt-2">
+            {product.features.slice(0, 2).map((feat, i) => (
+              <span key={i} className="text-[10px] bg-gray-100 px-1 py-0.5 text-gray-600 font-medium uppercase">
+                {feat}
+              </span>
+            ))}
+          </div>
+        )}
       </CardContent>
       
-      <CardFooter className="px-0 pt-0 pb-4">
-        <span className="font-medium text-primary">${product.price.toFixed(2)}</span>
+      <CardFooter className="px-4 pt-0 pb-4">
+        <span className="font-bold text-xl text-foreground">${product.price.toLocaleString()}</span>
       </CardFooter>
     </Card>
   );

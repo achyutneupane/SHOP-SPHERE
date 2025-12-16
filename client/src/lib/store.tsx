@@ -2,10 +2,11 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useToast } from "@/hooks/use-toast";
 
 // Import generated images
-import heroImage from '@assets/generated_images/minimalist_luxury_interior_hero_banner.png';
-import armchairImage from '@assets/generated_images/tan_leather_armchair_product_shot.png';
-import vaseImage from '@assets/generated_images/ceramic_vase_product_shot.png';
-import lampImage from '@assets/generated_images/brass_table_lamp_product_shot.png';
+import heroImage from '@assets/generated_images/cinematic_drone_flying_over_himalayas.png';
+import mavicImage from '@assets/generated_images/dji_mavic_3_pro_product_shot.png';
+import miniImage from '@assets/generated_images/dji_mini_4_pro_product_shot.png';
+import actionImage from '@assets/generated_images/dji_osmo_action_4_product_shot.png';
+import roninImage from '@assets/generated_images/dji_ronin_rs_3_gimbal_product_shot.png';
 
 export type Product = {
   id: number;
@@ -15,6 +16,7 @@ export type Product = {
   image: string;
   description: string;
   stock: number;
+  features?: string[];
 };
 
 export type CartItem = Product & { quantity: number };
@@ -62,68 +64,83 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [products, setProducts] = useState<Product[]>([
     {
       id: 1,
-      name: "Eames Style Lounge Chair",
-      price: 1299,
-      category: "Furniture",
-      image: armchairImage,
-      description: "A timeless classic. Premium Italian leather upholstery with a molded plywood shell. The perfect blend of comfort and style for the modern home.",
-      stock: 12
+      name: "DJI Mavic 3 Pro",
+      price: 2199,
+      category: "Drones",
+      image: mavicImage,
+      description: "The world's first drone with a triple-camera system. 4/3 CMOS Hasselblad Camera, Dual Tele Cameras, and 43-min flight time.",
+      stock: 15,
+      features: ["Hasselblad Camera", "43 Min Flight Time", "Omnidirectional Obstacle Sensing"]
     },
     {
       id: 2,
-      name: "Ceramic Minimalist Vase",
-      price: 89,
-      category: "Decor",
-      image: vaseImage,
-      description: "Hand-thrown ceramic vase with a textured matte finish. Ideal for dried arrangements or as a standalone sculptural piece.",
-      stock: 45
+      name: "DJI Mini 4 Pro",
+      price: 759,
+      category: "Drones",
+      image: miniImage,
+      description: "Weighing less than 249 g, Mini 4 Pro was designed for life on the go. No registration required in most countries and regions.",
+      stock: 32,
+      features: ["< 249 g", "4K/60fps HDR", "True Vertical Shooting"]
     },
     {
       id: 3,
-      name: "Brass Table Lamp",
-      price: 249,
-      category: "Lighting",
-      image: lampImage,
-      description: "Solid brass construction with a warm, diffused light. Geometric design that adds a touch of elegance to any desk or bedside table.",
-      stock: 8
+      name: "DJI Osmo Action 4",
+      price: 399,
+      category: "Cameras",
+      image: actionImage,
+      description: "Capture the raw excitement of any moment with striking image quality and unmatched flexibility, even when the lights go dim.",
+      stock: 40,
+      features: ["1/1.3-inch Sensor", "10-bit & D-Log M Color", "Deep-Freeze Resistant"]
     },
     {
       id: 4,
-      name: "Velvet Accent Chair",
-      price: 599,
-      category: "Furniture",
-      image: "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?w=800&q=80",
-      description: "Luxurious velvet upholstery in a deep navy hue. Gold-finished legs add a touch of glamour.",
-      stock: 5
+      name: "DJI RS 3 Pro",
+      price: 869,
+      category: "Stabilizers",
+      image: roninImage,
+      description: "The advanced camera platform that empowers videographers and coordinated crews. Automated axis locks, extended carbon fiber axis arms.",
+      stock: 8,
+      features: ["Automated Axis Locks", "4.5kg (10lbs) Payload", "OLED Touchscreen"]
     },
     {
       id: 5,
-      name: "Abstract Wall Art",
-      price: 149,
-      category: "Decor",
-      image: "https://images.unsplash.com/photo-1549887552-93f8efb0818e?w=800&q=80",
-      description: "Original abstract print on high-quality canvas. Framed in natural oak.",
-      stock: 20
+      name: "DJI Air 3",
+      price: 1099,
+      category: "Drones",
+      image: "https://images.unsplash.com/photo-1579829366248-204fe8413f31?w=800&q=80",
+      description: "Dual-camera drone featuring a wide-angle and a 3x medium tele camera. 46 minutes max flight time.",
+      stock: 20,
+      features: ["Dual-Camera System", "46 Min Flight Time", "O4 HD Video Transmission"]
+    },
+    {
+      id: 6,
+      name: "DJI Pocket 3",
+      price: 519,
+      category: "Cameras",
+      image: "https://images.unsplash.com/photo-1564466021188-1e172e2683c3?w=800&q=80",
+      description: "The all-new Pocket 3 features a powerful 1-inch CMOS sensor that puts detail-rich imaging right in the palm of your hand.",
+      stock: 12,
+      features: ["1-inch CMOS", "2-inch Rotatable Screen", "ActiveTrack 6.0"]
     }
   ]);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orders, setOrders] = useState<Order[]>([
     {
-      id: "ORD-001",
-      date: "2023-10-15",
+      id: "ORD-8821",
+      date: "2023-11-05",
       items: [{ ...products[0], quantity: 1 }],
-      total: 1299,
+      total: 2199,
       status: 'delivered',
-      customer: "Jane Doe"
+      customer: "Amit Sharma"
     },
     {
-      id: "ORD-002",
-      date: "2023-10-20",
-      items: [{ ...products[1], quantity: 2 }],
-      total: 178,
+      id: "ORD-9932",
+      date: "2023-11-12",
+      items: [{ ...products[2], quantity: 2 }],
+      total: 798,
       status: 'processing',
-      customer: "John Smith"
+      customer: "Priya Patel"
     }
   ]);
 
