@@ -8,10 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Package, DollarSign, Users, ShoppingCart, Plus, Trash2, Edit } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Product } from '@/lib/store';
 
 export default function AdminDashboard() {
-  const { user, products, orders, deleteProduct, addProduct } = useStore();
+  const { user, products, orders, deleteProduct, addProduct, updateProduct } = useStore();
   const [, setLocation] = useLocation();
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
   if (!user || user.role !== 'admin') {
     return (
@@ -177,7 +179,25 @@ export default function AdminDashboard() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
-                       <Button variant="ghost" size="icon" className="h-8 w-8"><Edit className="h-4 w-4" /></Button>
+                       <Dialog open={!!editingProduct && editingProduct.id === product.id} onOpenChange={(open) => !open && setEditingProduct(null)}>
+                         <DialogTrigger asChild>
+                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingProduct(product)}>
+                             <Edit className="h-4 w-4" />
+                           </Button>
+                         </DialogTrigger>
+                         <DialogContent>
+                           <DialogHeader>
+                             <DialogTitle className="font-heading uppercase font-bold">Edit Product</DialogTitle>
+                           </DialogHeader>
+                           {editingProduct && (
+                             <EditProductForm 
+                               product={editingProduct} 
+                               onSuccess={() => setEditingProduct(null)} 
+                             />
+                           )}
+                         </DialogContent>
+                       </Dialog>
+
                        <Button 
                          variant="ghost" 
                          size="icon" 
@@ -264,6 +284,74 @@ function AddProductForm({ onSuccess }: { onSuccess: () => void }) {
         />
       </div>
       <Button type="submit" className="w-full font-bold uppercase">Add Product</Button>
+    </form>
+  );
+}
+
+function EditProductForm({ product, onSuccess }: { product: Product, onSuccess: () => void }) {
+  const { updateProduct } = useStore();
+  const [name, setName] = useState(product.name);
+  const [price, setPrice] = useState(product.price.toString());
+  const [category, setCategory] = useState(product.category);
+  const [stock, setStock] = useState(product.stock.toString());
+  const [image, setImage] = useState(product.image);
+  const [description, setDescription] = useState(product.description);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateProduct(product.id, {
+      name,
+      price: Number(price),
+      category,
+      stock: Number(stock),
+      image,
+      description
+    });
+    onSuccess();
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4 py-4">
+      <div className="space-y-2">
+        <label className="text-sm font-bold uppercase">Product Name</label>
+        <Input value={name} onChange={e => setName(e.target.value)} required />
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <label className="text-sm font-bold uppercase">Price ($)</label>
+          <Input type="number" value={price} onChange={e => setPrice(e.target.value)} required />
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-bold uppercase">Stock</label>
+          <Input type="number" value={stock} onChange={e => setStock(e.target.value)} required />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <label className="text-sm font-bold uppercase">Category</label>
+        <select 
+          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          value={category}
+          onChange={e => setCategory(e.target.value)}
+        >
+          <option value="Drones">Drones</option>
+          <option value="Cameras">Cameras</option>
+          <option value="Stabilizers">Stabilizers</option>
+          <option value="Accessories">Accessories</option>
+        </select>
+      </div>
+      <div className="space-y-2">
+        <label className="text-sm font-bold uppercase">Image URL</label>
+        <Input value={image} onChange={e => setImage(e.target.value)} />
+      </div>
+      <div className="space-y-2">
+        <label className="text-sm font-bold uppercase">Description</label>
+        <textarea 
+          className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          value={description}
+          onChange={e => setDescription(e.target.value)}
+        />
+      </div>
+      <Button type="submit" className="w-full font-bold uppercase">Save Changes</Button>
     </form>
   );
 }
