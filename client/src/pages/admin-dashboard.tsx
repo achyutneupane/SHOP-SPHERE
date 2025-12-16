@@ -144,11 +144,9 @@ export default function AdminDashboard() {
              </DialogTrigger>
              <DialogContent>
                <DialogHeader>
-                 <DialogTitle>Add New Product</DialogTitle>
+                 <DialogTitle className="font-heading uppercase font-bold">Add New Product</DialogTitle>
                </DialogHeader>
-               <div className="space-y-4 py-4">
-                 <p className="text-sm text-muted-foreground">Feature disabled in mockup mode.</p>
-               </div>
+               <AddProductForm onSuccess={() => document.body.click()} />
              </DialogContent>
           </Dialog>
         </CardHeader>
@@ -167,13 +165,13 @@ export default function AdminDashboard() {
               {products.map(product => (
                 <TableRow key={product.id}>
                   <TableCell className="font-medium flex items-center gap-3">
-                    <img src={product.image} alt={product.name} className="h-10 w-10 rounded object-cover bg-muted" />
-                    {product.name}
+                    <img src={product.image} alt={product.name} className="h-10 w-10 object-contain bg-gray-50 border border-gray-100 p-1" />
+                    <span className="font-bold uppercase">{product.name}</span>
                   </TableCell>
                   <TableCell>{product.category}</TableCell>
                   <TableCell>${product.price}</TableCell>
                   <TableCell>
-                    <span className={product.stock < 10 ? "text-red-500 font-medium" : "text-green-600"}>
+                    <span className={product.stock < 10 ? "text-red-500 font-bold" : "text-green-600 font-bold"}>
                       {product.stock} units
                     </span>
                   </TableCell>
@@ -197,5 +195,75 @@ export default function AdminDashboard() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function AddProductForm({ onSuccess }: { onSuccess: () => void }) {
+  const { addProduct } = useStore();
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [category, setCategory] = useState('Drones');
+  const [stock, setStock] = useState('');
+  const [image, setImage] = useState('');
+  const [description, setDescription] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    addProduct({
+      name,
+      price: Number(price),
+      category,
+      stock: Number(stock),
+      image: image || "https://images.unsplash.com/photo-1473968512647-3e447244af8f?w=800&q=80",
+      description,
+      features: ["New Arrival", "Official DJI Warranty"]
+    });
+    onSuccess();
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4 py-4">
+      <div className="space-y-2">
+        <label className="text-sm font-bold uppercase">Product Name</label>
+        <Input value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. DJI Mavic 3" />
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <label className="text-sm font-bold uppercase">Price ($)</label>
+          <Input type="number" value={price} onChange={e => setPrice(e.target.value)} required placeholder="0.00" />
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-bold uppercase">Stock</label>
+          <Input type="number" value={stock} onChange={e => setStock(e.target.value)} required placeholder="0" />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <label className="text-sm font-bold uppercase">Category</label>
+        <select 
+          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          value={category}
+          onChange={e => setCategory(e.target.value)}
+        >
+          <option value="Drones">Drones</option>
+          <option value="Cameras">Cameras</option>
+          <option value="Stabilizers">Stabilizers</option>
+          <option value="Accessories">Accessories</option>
+        </select>
+      </div>
+      <div className="space-y-2">
+        <label className="text-sm font-bold uppercase">Image URL</label>
+        <Input value={image} onChange={e => setImage(e.target.value)} placeholder="https://..." />
+      </div>
+      <div className="space-y-2">
+        <label className="text-sm font-bold uppercase">Description</label>
+        <textarea 
+          className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          value={description}
+          onChange={e => setDescription(e.target.value)}
+          placeholder="Product details..."
+        />
+      </div>
+      <Button type="submit" className="w-full font-bold uppercase">Add Product</Button>
+    </form>
   );
 }
