@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useToast } from "@/hooks/use-toast";
+import api from "@/lib/api";
+import { getToken } from "@/lib/auth";
 
 // Import generated images
 import heroImage from '@assets/generated_images/cinematic_drone_flying_over_himalayas.png';
@@ -10,6 +12,7 @@ import roninImage from '@assets/generated_images/dji_ronin_rs_3_gimbal_product_s
 
 export type Product = {
   id: number;
+  slug?: string;
   name: string;
   price: number;
   category: string;
@@ -26,7 +29,7 @@ export type Order = {
   date: string;
   items: CartItem[];
   total: number;
-  status: 'pending' | 'processing' | 'shipped' | 'delivered';
+  status: 'pending' | 'processing' | 'paid' | 'shipped' | 'delivered' | 'cancelled';
   customer: string;
 };
 
@@ -39,7 +42,7 @@ export type User = {
 
 interface StoreContextType {
   user: User | null;
-  login: (email: string, role: 'admin' | 'customer') => void;
+  login: (email: string, password: string, role?: 'admin' | 'customer') => Promise<void>;
   logout: () => void;
   products: Product[];
   addProduct: (product: Omit<Product, 'id'>) => void;
@@ -51,7 +54,7 @@ interface StoreContextType {
   updateCartQuantity: (productId: number, quantity: number) => void;
   clearCart: () => void;
   orders: Order[];
-  placeOrder: () => void;
+  placeOrder: (details?: { shippingAddress?: string; phone?: string; notes?: string }) => Promise<any>;
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
@@ -59,6 +62,8 @@ const StoreContext = createContext<StoreContextType | undefined>(undefined);
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { toast } = useToast();
   const [user, setUser] = useState<User | null>(null);
+  const [backendCartId, setBackendCartId] = useState<number | null>(null);
+  const [cartItemIds, setCartItemIds] = useState<Record<number, number>>({});
   
   // Mock Data
   const [products, setProducts] = useState<Product[]>([
@@ -124,7 +129,47 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   ]);
 
-  const [cart, setCart] = useState<CartItem[]>([]);
+  // Fetch products from backend on mount (falls back to mock data on error)
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const data = await api.getProducts();
+        if (!mounted) return;
+        // DRF returns results list; handle pagination or list
+        const list = Array.isArray(data) ? data : data.results || [];
+        const mapped = list.map((p: any) => ({
+          id: p.id,
+          slug: p.slug,
+          name: p.title,
+          price: Number(p.price),
+          category: p.category || "Uncategorized",
+          image: (p.images && p.images[0] && (p.images[0].image.startsWith("http") ? p.images[0].image : `${(import.meta.env.VITE_BACKEND_URL||'http://127.0.0.1:8000')}${p.images[0].image}`)) || heroImage,
+          description: p.description || "",
+          stock: p.inventory || 0,
+          features: [],
+        }));
+        if (mapped.length > 0) setProducts(mapped);
+      } catch (e) {
+        // keep mock data if API not available
+        console.warn("Failed to load products from API, using mock data", e);
+      }
+    })();
+    return () => { mounted = false };
+  }, []);
+
+  const CART_STORAGE_KEY = 'shop-sphere-cart';
+
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(CART_STORAGE_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch (_) {
+      // ignore
+    }
+    return [];
+  });
+
   const [orders, setOrders] = useState<Order[]>([
     {
       id: "ORD-8821",
@@ -144,15 +189,169 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   ]);
 
-  const login = (email: string, role: 'admin' | 'customer') => {
-    setUser({ id: 1, name: email.split('@')[0], email, role });
-    toast({ title: `Welcome back, ${email.split('@')[0]}` });
+  useEffect(() => {
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch (_) {
+      // ignore storage errors
+    }
+  }, [cart]);
+
+  const mapApiProductToProduct = (p: any): Product => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.title,
+    price: Number(p.price),
+    category: p.category || "Uncategorized",
+    image:
+      (p.images && p.images[0] && (p.images[0].image.startsWith("http") ? p.images[0].image : `${(import.meta.env.VITE_BACKEND_URL||'http://127.0.0.1:8000')}${p.images[0].image}`))
+      || heroImage,
+    description: p.description || "",
+    stock: p.inventory || 0,
+    features: [],
+  });
+
+  const mapApiCartToState = (cartApi: any): { items: CartItem[]; id: number; itemIds: Record<number, number> } => {
+    const id = cartApi.id;
+    const items: CartItem[] = (cartApi.items || []).map((item: any) => {
+      const prod = item.product ? mapApiProductToProduct(item.product) : null;
+      return {
+        ...(prod || { id: item.product, name: 'Product', price: Number(item.unit_price), category: '', image: heroImage, description: '', stock: 0 }),
+        quantity: item.quantity,
+      } as CartItem;
+    });
+    const itemIds: Record<number, number> = {};
+    (cartApi.items || []).forEach((item: any) => {
+      if (item.product) itemIds[item.product.id || item.product] = item.id;
+    });
+    return { items, id, itemIds };
+  };
+
+  const ensureBackendCart = async () => {
+    if (!user) return null;
+    if (backendCartId) return backendCartId;
+    const data = await api.getCarts();
+    const list = Array.isArray(data) ? data : data.results || [];
+    const active = list.find((c: any) => c.status === 'active') || list[0];
+    if (active) {
+      const mapped = mapApiCartToState(active);
+      setBackendCartId(mapped.id);
+      setCartItemIds(mapped.itemIds);
+      setCart(mapped.items);
+      return mapped.id;
+    }
+    const created = await api.createCart();
+    setBackendCartId(created.id);
+    return created.id;
+  };
+
+  const syncCartToBackend = async (nextCart: CartItem[]) => {
+    if (!user) return;
+    const cartId = await ensureBackendCart();
+    if (!cartId) return;
+
+    // Fetch existing cart to know current items
+    const data = await api.getCarts();
+    const list = Array.isArray(data) ? data : data.results || [];
+    const active = list.find((c: any) => c.id === cartId) || list.find((c: any) => c.status === 'active');
+    const existingItems: Record<number, number> = {};
+    (active?.items || []).forEach((item: any) => {
+      const pid = item.product?.id || item.product;
+      if (pid) existingItems[pid] = item.id;
+    });
+
+    const seen = new Set<number>();
+    for (const item of nextCart) {
+      const pid = item.id;
+      const itemId = existingItems[pid];
+      if (itemId) {
+        await api.updateCartItem(itemId, { quantity: item.quantity, unit_price: item.price });
+      } else {
+        const created = await api.addCartItem(cartId, pid, item.quantity, item.price);
+        existingItems[pid] = created.id;
+      }
+      seen.add(pid);
+    }
+
+    // delete removed
+    for (const [pidStr, itemId] of Object.entries(existingItems)) {
+      const pid = Number(pidStr);
+      if (!seen.has(pid)) {
+        await api.deleteCartItem(itemId);
+      }
+    }
+
+    setBackendCartId(cartId);
+    setCartItemIds(existingItems);
+  };
+
+  const login = async (email: string, password: string, role: 'admin' | 'customer' = 'customer') => {
+    try {
+      // Try to authenticate against backend; backend expects username by default.
+      // We pass the whole email as username — most dev setups use email as username.
+      const auth = await (await import('@/lib/auth')).default.login(email, password);
+      const token = auth?.access || null;
+      // attempt to fetch full profile from backend
+      try {
+        const profile = await api.getMe();
+        const name = (profile.first_name || profile.username || '').trim() || email.split('@')[0];
+        setUser({ id: profile.id || 1, name, email: profile.email || email, role: profile.is_staff ? 'admin' : 'customer' });
+        toast({ title: `Welcome back, ${name}` });
+      } catch (e) {
+        // fallback minimal info
+        const name = email.split('@')[0];
+        setUser({ id: 1, name, email, role });
+        toast({ title: `Welcome back, ${name}` });
+      }
+      return;
+    } catch (err: any) {
+      console.error('Login failed', err);
+      toast({ title: 'Login failed', description: err?.message || String(err) });
+      throw err;
+    }
   };
 
   const logout = () => {
     setUser(null);
+    setBackendCartId(null);
+    setCartItemIds({});
+    // remove token
+    (async () => { const auth = await import('@/lib/auth'); auth.default.logout(); })();
     toast({ title: "Logged out successfully" });
   };
+
+  // Hydrate user from stored JWT on refresh
+  useEffect(() => {
+    const token = getToken();
+    if (!token || user) return;
+    (async () => {
+      try {
+        const profile = await api.getMe();
+        const name = (profile.first_name || profile.username || '').trim() || (profile.email || '').split('@')[0] || 'User';
+        setUser({ id: profile.id || 1, name, email: profile.email || '', role: profile.is_staff ? 'admin' : 'customer' });
+      } catch (e) {
+        console.warn('Hydrate user failed; clearing token', e);
+        logout();
+      }
+    })();
+  }, [user]);
+
+  // When user logs in, sync local cart to backend and pull active cart
+  useEffect(() => {
+    if (!user) {
+      setBackendCartId(null);
+      setCartItemIds({});
+      return;
+    }
+    (async () => {
+      try {
+        await ensureBackendCart();
+        await syncCartToBackend(cart);
+      } catch (e) {
+        console.warn('Cart sync failed', e);
+      }
+    })();
+  }, [user]);
 
   const addProduct = (product: Omit<Product, 'id'>) => {
     const newProduct = { ...product, id: Math.max(0, ...products.map(p => p.id)) + 1 };
@@ -173,30 +372,87 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const addToCart = (product: Product) => {
     setCart(prev => {
       const existing = prev.find(p => p.id === product.id);
-      if (existing) {
-        return prev.map(p => p.id === product.id ? { ...p, quantity: p.quantity + 1 } : p);
+      const next = existing
+        ? prev.map(p => p.id === product.id ? { ...p, quantity: p.quantity + 1 } : p)
+        : [...prev, { ...product, quantity: 1 }];
+      if (user) {
+        syncCartToBackend(next).catch(e => console.warn('sync add failed', e));
       }
-      return [...prev, { ...product, quantity: 1 }];
+      return next;
     });
     toast({ title: "Added to cart" });
   };
 
   const removeFromCart = (productId: number) => {
-    setCart(prev => prev.filter(p => p.id !== productId));
+    setCart(prev => {
+      const next = prev.filter(p => p.id !== productId);
+      if (user) {
+        syncCartToBackend(next).catch(e => console.warn('sync remove failed', e));
+      }
+      return next;
+    });
   };
 
   const updateCartQuantity = (productId: number, quantity: number) => {
-    if (quantity <= 0) {
-      removeFromCart(productId);
-      return;
-    }
-    setCart(prev => prev.map(p => p.id === productId ? { ...p, quantity } : p));
+    setCart(prev => {
+      let next: CartItem[] = prev;
+      if (quantity <= 0) {
+        next = prev.filter(p => p.id !== productId);
+      } else {
+        next = prev.map(p => p.id === productId ? { ...p, quantity } : p);
+      }
+      if (user) {
+        syncCartToBackend(next).catch(e => console.warn('sync qty failed', e));
+      }
+      return next;
+    });
   };
 
-  const clearCart = () => setCart([]);
+  const clearCart = () => {
+    setCart([]);
+    if (user && backendCartId && Object.keys(cartItemIds).length) {
+      // best-effort clear backend by deleting items
+      Object.values(cartItemIds).forEach(id => api.deleteCartItem(id).catch(() => {}));
+      setCartItemIds({});
+    }
+  };
 
-  const placeOrder = () => {
-    if (cart.length === 0) return;
+  const placeOrder = async (details?: { shippingAddress?: string; phone?: string; notes?: string }) => {
+    if (cart.length === 0) return null;
+
+    // Sync cart to backend if logged in, then create order via API
+    if (user) {
+      try {
+        await syncCartToBackend(cart);
+        const cartId = await ensureBackendCart();
+        if (!cartId) throw new Error('Cart not ready');
+        const orderResp = await api.createOrder({
+          cart: cartId,
+          shipping_address: details?.shippingAddress || '',
+          phone: details?.phone || '',
+          notes: details?.notes || '',
+        });
+        const newOrder: Order = {
+          id: String(orderResp.id),
+          date: orderResp.created_at?.slice(0, 10) || new Date().toISOString().split('T')[0],
+          items: [...cart],
+          total: Number(orderResp.total || cart.reduce((sum, item) => sum + (item.price * item.quantity), 0)),
+          status: (orderResp.status as Order['status']) || 'pending',
+          customer: user.name,
+        };
+        setOrders([newOrder, ...orders]);
+        setCart([]);
+        setCartItemIds({});
+        toast({ title: "Order placed successfully!" });
+        return orderResp;
+      } catch (e: any) {
+        console.warn('Order creation failed', e);
+        toast({ title: 'Order failed', description: e?.message || String(e), variant: 'destructive' });
+        throw e;
+      }
+    }
+
+    // Guest checkout (local-only)
     const newOrder: Order = {
       id: `ORD-${Math.floor(Math.random() * 10000)}`,
       date: new Date().toISOString().split('T')[0],
@@ -208,6 +464,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setOrders([newOrder, ...orders]);
     setCart([]);
     toast({ title: "Order placed successfully!" });
+    return { id: newOrder.id, tracking_id: `TRK-GUEST-${Date.now()}` };
   };
 
   return (

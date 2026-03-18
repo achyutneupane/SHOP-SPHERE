@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRoute } from 'wouter';
 import { useStore } from '@/lib/store';
+import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { ShoppingBag, Minus, Plus, Truck, Package, ShieldCheck, Check } from 'lucide-react';
 import {
@@ -13,12 +14,52 @@ import { useToast } from "@/hooks/use-toast";
 import { Badge } from '@/components/ui/badge';
 
 export default function ProductDetail() {
-  const [, params] = useRoute('/product/:id');
+  const [, params] = useRoute('/product/:slug');
   const { products, addToCart } = useStore();
   const { toast } = useToast();
   const [quantity, setQuantity] = useState(1);
+  const [product, setProduct] = useState<any | null>(null);
+  const [selectedImage, setSelectedImage] = useState<string>('');
 
-  const product = products.find(p => p.id === Number(params?.id));
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        if (params?.slug) {
+          const p = await api.getProductBySlug(params.slug);
+          if (!mounted) return;
+          const mapped = {
+            id: p.id,
+            slug: p.slug,
+            name: p.title,
+            price: Number(p.price),
+            category: p.category || "Uncategorized",
+            image: (p.images && p.images[0] && (p.images[0].image.startsWith("http") ? p.images[0].image : `${(import.meta.env.VITE_BACKEND_URL||'http://127.0.0.1:8000')}${p.images[0].image}`)) || "",
+            description: p.description || "",
+            stock: p.inventory || 0,
+            features: [],
+            images: p.images ? p.images.map((img: any) => img.image.startsWith("http") ? img.image : `${(import.meta.env.VITE_BACKEND_URL||'http://127.0.0.1:8000')}${img.image}`) : [],
+            max_flight_time: p.max_flight_time || "",
+            max_speed: p.max_speed || "",
+            camera_sensor: p.camera_sensor || "",
+            video_res: p.video_res || "",
+            transmission: p.transmission || "",
+          };
+          setProduct(mapped);
+          setSelectedImage(mapped.image);
+          return;
+        }
+      } catch (e) {
+        // fallback to store
+      }
+      const found = products.find(p => p.slug === params?.slug || String(p.id) === params?.slug);
+      if (mounted) {
+        setProduct(found || null);
+        if (found) setSelectedImage(found.image);
+      }
+    })();
+    return () => { mounted = false };
+  }, [params?.slug, products]);
 
   if (!product) return <div className="p-20 text-center font-heading text-xl">Product not found</div>;
 
@@ -39,18 +80,28 @@ export default function ProductDetail() {
         <div className="space-y-4">
           <div className="aspect-square bg-white border border-gray-100 flex items-center justify-center p-8">
             <img 
-              src={product.image} 
+              src={selectedImage || product.image} 
               alt={product.name} 
               className="w-full h-auto max-h-full object-contain"
             />
           </div>
-          <div className="grid grid-cols-4 gap-4">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="aspect-square bg-gray-50 border border-gray-100 cursor-pointer hover:border-primary transition-colors flex items-center justify-center p-2">
-                 <img src={product.image} className="w-full h-full object-contain opacity-50 grayscale hover:grayscale-0 hover:opacity-100 transition-all" />
-              </div>
-            ))}
-          </div>
+          {product.images && product.images.length > 0 && (
+            <div className="grid grid-cols-4 gap-4">
+              {product.images.map((img: string, i: number) => (
+                <div 
+                  key={i} 
+                  className={`aspect-square bg-gray-50 border ${selectedImage === img ? 'border-primary' : 'border-gray-100'} cursor-pointer hover:border-primary transition-colors flex items-center justify-center p-2`}
+                  onClick={() => setSelectedImage(img)}
+                >
+                  <img 
+                    src={img} 
+                    alt={`${product.name} ${i + 1}`}
+                    className="w-full h-full object-contain hover:grayscale-0 hover:opacity-100 transition-all" 
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Product Info */}
@@ -128,16 +179,39 @@ export default function ProductDetail() {
               <AccordionTrigger className="font-heading font-bold uppercase">Technical Specifications</AccordionTrigger>
               <AccordionContent className="text-muted-foreground">
                 <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div className="font-bold">Max Flight Time</div>
-                  <div>46 Minutes</div>
-                  <div className="font-bold">Max Speed</div>
-                  <div>21 m/s</div>
-                  <div className="font-bold">Camera Sensor</div>
-                  <div>4/3 CMOS</div>
-                  <div className="font-bold">Video Res</div>
-                  <div>5.1K/50fps</div>
-                  <div className="font-bold">Transmission</div>
-                  <div>O3+ Video Transmission</div>
+                  {product.max_flight_time && (
+                    <>
+                      <div className="font-bold">Max Flight Time</div>
+                      <div>{product.max_flight_time}</div>
+                    </>
+                  )}
+                  {product.max_speed && (
+                    <>
+                      <div className="font-bold">Max Speed</div>
+                      <div>{product.max_speed}</div>
+                    </>
+                  )}
+                  {product.camera_sensor && (
+                    <>
+                      <div className="font-bold">Camera Sensor</div>
+                      <div>{product.camera_sensor}</div>
+                    </>
+                  )}
+                  {product.video_res && (
+                    <>
+                      <div className="font-bold">Video Res</div>
+                      <div>{product.video_res}</div>
+                    </>
+                  )}
+                  {product.transmission && (
+                    <>
+                      <div className="font-bold">Transmission</div>
+                      <div>{product.transmission}</div>
+                    </>
+                  )}
+                  {!product.max_flight_time && !product.max_speed && !product.camera_sensor && !product.video_res && !product.transmission && (
+                    <div className="col-span-2 text-center text-muted-foreground">No specifications available</div>
+                  )}
                 </div>
               </AccordionContent>
             </AccordionItem>

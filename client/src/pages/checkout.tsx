@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '@/lib/store';
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
@@ -7,12 +7,13 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/componen
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { Truck, CreditCard, ArrowRight } from 'lucide-react';
+import api from '@/lib/api';
 
 export default function CheckoutPage() {
-  const { cart, placeOrder } = useStore();
+  const { cart, placeOrder, user } = useStore();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  
+
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -22,6 +23,8 @@ export default function CheckoutPage() {
     phone: '',
     zip: ''
   });
+  const [addressId, setAddressId] = useState<number | null>(null);
+  const [loadingAddress, setLoadingAddress] = useState(false);
 
   const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const shipping = cartTotal > 500 ? 0 : 25;
@@ -32,22 +35,85 @@ export default function CheckoutPage() {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
+  useEffect(() => {
+    if (!user) return;
+    // prefill email and try to load saved addresses
+    setFormData(prev => ({ ...prev, email: user.email || prev.email }));
+    (async () => {
+      setLoadingAddress(true);
+      try {
+        const list = await api.getAddresses();
+        const addr = Array.isArray(list) ? list[0] : (list?.results && list.results[0]);
+        if (addr) {
+          setAddressId(addr.id);
+          setFormData(prev => ({
+            ...prev,
+            firstName: addr.line1 || prev.firstName,
+            lastName: addr.line2 || prev.lastName,
+            address: addr.line1 || prev.address,
+            city: addr.city || prev.city,
+            phone: addr.phone || prev.phone,
+            zip: addr.postal_code || prev.zip,
+          }));
+        }
+      } catch (e) {
+        console.warn('Failed to load addresses', e);
+      } finally {
+        setLoadingAddress(false);
+      }
+    })();
+  }, [user]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) {
       toast({ title: "Your cart is empty", variant: "destructive" });
       return;
     }
-    
-    // Simulate order placement
-    placeOrder();
-    
-    // Generate a random tracking ID for the redirect
-    const trackingId = `TRK-${Math.floor(Math.random() * 1000000)}`;
-    setLocation(`/tracking/${trackingId}`);
+    if (!user) {
+      toast({ title: 'You must be signed in to checkout', variant: 'destructive' });
+      setLocation('/login');
+      return;
+    }
+
+    (async () => {
+      try {
+        // save or update address before placing order
+        const payload = {
+          line1: formData.address,
+          line2: `${formData.firstName} ${formData.lastName}`,
+          city: formData.city,
+          postal_code: formData.zip,
+          country: 'Nepal',
+        };
+        if (addressId) {
+          await api.updateAddress(addressId, payload);
+        } else {
+          const created = await api.createAddress(payload);
+          setAddressId(created.id);
+        }
+
+        const order = await placeOrder({
+          shippingAddress: `${formData.address}, ${formData.city}`,
+          phone: formData.phone,
+          notes: '',
+        });
+        if (order?.tracking_id) {
+          setLocation(`/tracking/${order.tracking_id}`);
+        } else {
+          setLocation('/orders');
+        }
+      } catch (err) {
+        console.warn('Save address failed', err);
+        const message = (err as any)?.detail
+          || (err as any)?.message
+          || (typeof err === 'string' ? err : JSON.stringify(err));
+        toast({ title: 'Failed to save address', description: message, variant: 'destructive' });
+      }
+    })();
   };
 
-  if (cart.length === 0) {
+    if (cart.length === 0) {
      return (
         <div className="container mx-auto px-4 py-20 text-center">
            <h1 className="font-heading text-3xl font-bold uppercase mb-4">Your cart is empty</h1>

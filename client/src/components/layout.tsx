@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useStore } from '@/lib/store';
 import { ShoppingBag, User, Menu, X, Search, LogOut } from 'lucide-react';
@@ -13,14 +13,28 @@ import {
 } from "@/components/ui/sheet";
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import api from '@/lib/api';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { cart, user, logout, removeFromCart, updateCartQuantity } = useStore();
   const [location, setLocation] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [categories, setCategories] = useState<any[]>([]);
   
   const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await api.getCategories();
+        const list = Array.isArray(data) ? data : data.results || [];
+        setCategories(list);
+      } catch (e) {
+        console.warn('Failed to load categories', e);
+      }
+    })();
+  }, []);
 
   return (
     <div className="min-h-screen flex flex-col bg-background font-sans text-foreground">
@@ -50,9 +64,12 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           {/* Desktop Nav */}
           <nav className="hidden md:flex items-center gap-8 text-sm font-semibold tracking-wide uppercase">
             <Link href="/"><a className="hover:text-primary transition-colors">Home</a></Link>
-            <Link href="/shop"><a className="hover:text-primary transition-colors">Drones</a></Link>
-            <Link href="/shop?category=Cameras"><a className="hover:text-primary transition-colors">Handheld</a></Link>
-            <Link href="/shop?category=Stabilizers"><a className="hover:text-primary transition-colors">Gimbals</a></Link>
+            <Link href="/shop"><a className="hover:text-primary transition-colors">Shop</a></Link>
+            {categories.slice(0, 4).map((cat) => (
+              <Link key={cat.id || cat.slug || cat.name} href={`/shop?category=${encodeURIComponent(cat.name)}`}>
+                <a className="hover:text-primary transition-colors">{cat.name}</a>
+              </Link>
+            ))}
             <Link href="/about"><a className="hover:text-primary transition-colors">About</a></Link>
           </nav>
 
@@ -64,9 +81,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             
             {user ? (
               <div className="flex items-center gap-2">
-                <Link href={user.role === 'admin' ? "/admin" : "/profile"}>
+                <Link href={user.role === 'admin' ? "/admin" : "/orders"}>
                   <Button variant="ghost" size="sm" className="hidden sm:flex font-medium">
-                    {user.role === 'admin' ? 'Admin' : 'Account'}
+                    {user.role === 'admin' ? 'Admin' : 'Orders'}
                   </Button>
                 </Link>
                 <Button variant="ghost" size="icon" onClick={logout}>
@@ -177,6 +194,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <nav className="flex flex-col gap-4 text-lg font-bold uppercase">
               <Link href="/"><a className="hover:text-primary" onClick={() => setIsMobileMenuOpen(false)}>Home</a></Link>
               <Link href="/shop"><a className="hover:text-primary" onClick={() => setIsMobileMenuOpen(false)}>Products</a></Link>
+              {categories.map((cat) => (
+                <Link key={cat.id || cat.slug || cat.name} href={`/shop?category=${encodeURIComponent(cat.name)}`}>
+                  <a className="hover:text-primary" onClick={() => setIsMobileMenuOpen(false)}>{cat.name}</a>
+                </Link>
+              ))}
               <Link href="/about"><a className="hover:text-primary" onClick={() => setIsMobileMenuOpen(false)}>About DJI</a></Link>
               <Link href="/contact"><a className="hover:text-primary" onClick={() => setIsMobileMenuOpen(false)}>Contact</a></Link>
             </nav>
@@ -201,10 +223,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <div>
               <h4 className="font-bold mb-4 uppercase tracking-widest text-sm text-white">Products</h4>
               <ul className="space-y-2 text-sm text-gray-400">
-                <li><Link href="/shop?category=Drones" className="hover:text-white transition-colors">Consumer Drones</Link></li>
-                <li><Link href="/shop?category=Drones" className="hover:text-white transition-colors">Professional Drones</Link></li>
-                <li><Link href="/shop?category=Cameras" className="hover:text-white transition-colors">Handheld Cameras</Link></li>
-                <li><Link href="/shop?category=Stabilizers" className="hover:text-white transition-colors">Gimbals</Link></li>
+                {(categories.length ? categories : []).slice(0, 6).map((cat) => (
+                  <li key={cat.id || cat.slug || cat.name}>
+                    <Link href={`/shop?category=${encodeURIComponent(cat.name)}`} className="hover:text-white transition-colors">{cat.name}</Link>
+                  </li>
+                ))}
               </ul>
             </div>
 

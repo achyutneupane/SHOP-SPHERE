@@ -34,7 +34,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           >
             <ShoppingBag className="w-4 h-4" />
           </Button>
-          <Link href={`/product/${product.id}`}>
+          <Link href={`/product/${product.slug || product.id}`}>
             <Button 
               size="icon" 
               variant="secondary" 
@@ -54,7 +54,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       
       <CardContent className="pt-4 pb-2 px-4">
         <p className="text-xs text-primary font-bold uppercase tracking-widest mb-1">{product.category}</p>
-        <Link href={`/product/${product.id}`}>
+        <Link href={`/product/${product.slug || product.id}`}>
           <h3 className="font-heading text-lg font-bold leading-tight mb-1 group-hover:text-primary transition-colors cursor-pointer uppercase">
             {product.name}
           </h3>

@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { useStore } from '@/lib/store';
+import React, { useState, useEffect } from 'react';
+import api from '@/lib/api';
+import { useSearch } from 'wouter';
+import { Input } from '@/components/ui/input';
 import { ProductCard } from '@/components/product-card';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
@@ -15,15 +17,25 @@ import { Filter, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 
 export default function ShopPage() {
-  const { products } = useStore();
+  const searchString = useSearch();
   const [category, setCategory] = useState<string | null>(null);
-  const [priceRange, setPriceRange] = useState([0, 2000]);
+  const [priceRange, setPriceRange] = useState([0, 100000]);
   const [sortBy, setSortBy] = useState("featured");
+  const [serverProducts, setServerProducts] = useState<any[]>([]);
+  const [serverCategories, setServerCategories] = useState<any[]>([]);
+  const [count, setCount] = useState<number | null>(null);
+  const [page, setPage] = useState<number>(1);
+  const [search, setSearch] = useState<string>('');
+  const [hasNext, setHasNext] = useState<boolean>(false);
+  const [hasPrevious, setHasPrevious] = useState<boolean>(false);
 
-  const categories = Array.from(new Set(products.map(p => p.category)));
+  const sourceProducts = serverProducts;
+  const categories = serverCategories.length > 0
+    ? serverCategories.map((c: any) => c.name)
+    : Array.from(new Set(sourceProducts.map(p => p.category)));
 
-  const filteredProducts = products
-    .filter(p => !category || p.category === category)
+  const filteredProducts = sourceProducts
+    .filter(p => !category || (p.category && p.category.toLowerCase() === category.toLowerCase()))
     .filter(p => p.price >= priceRange[0] && p.price <= priceRange[1])
     .sort((a, b) => {
       if (sortBy === 'price-asc') return a.price - b.price;
@@ -33,9 +45,67 @@ export default function ShopPage() {
 
   const clearFilters = () => {
     setCategory(null);
-    setPriceRange([0, 2000]);
+    setPriceRange([0, 100000]);
     setSortBy("featured");
   };
+
+  // keep category in sync with query string (?category=...)
+  useEffect(() => {
+    const params = new URLSearchParams(searchString || '');
+    const cat = params.get('category');
+    setCategory(cat);
+    setPage(1);
+  }, [searchString]);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const data = await api.getCategories();
+        if (!mounted) return;
+        const list = Array.isArray(data) ? data : data.results || [];
+        setServerCategories(list);
+      } catch (e) {
+        console.warn('Failed to load categories (shop page)', e);
+      }
+    })();
+
+    return () => { mounted = false };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const params: any = { page, page_size: 500 };
+        if (search) params.search = search;
+        if (category) params.category = category;
+        if (sortBy === 'price-asc') params.ordering = 'price';
+        if (sortBy === 'price-desc') params.ordering = '-price';
+        const data = await api.getProducts(params);
+        if (!mounted) return;
+        const list = Array.isArray(data) ? data : data.results || [];
+        const mapped = list.map((p: any) => ({
+          id: p.id,
+          slug: p.slug,
+          name: p.title,
+          price: Number(p.price),
+          category: p.category || 'Uncategorized',
+          image: api.toAbsoluteMediaUrl(p.images?.[0]?.image),
+          description: p.description || '',
+          stock: p.inventory || 0,
+        }));
+        setServerProducts(mapped);
+        setCount(data.count ?? null);
+        setHasNext(Boolean(data.next));
+        setHasPrevious(Boolean(data.previous));
+      } catch (e) {
+        // keep using local products if API fails
+        console.warn('Failed to load products (shop page)', e);
+      }
+    })();
+    return () => { mounted = false };
+  }, [page, search, sortBy, category]);
 
   const FilterContent = () => (
     <div className="space-y-8">
@@ -70,9 +140,9 @@ export default function ShopPage() {
       <div>
         <h3 className="font-serif text-lg font-medium mb-4">Price Range</h3>
         <Slider
-          defaultValue={[0, 2000]}
-          max={2000}
-          step={10}
+          defaultValue={[0, 100000]}
+          max={100000}
+          step={100}
           value={priceRange}
           onValueChange={setPriceRange}
           className="mb-4"
@@ -99,7 +169,13 @@ export default function ShopPage() {
           </p>
         </div>
 
-        <div className="flex gap-4 items-center w-full md:w-auto">
+          <div className="flex gap-4 items-center w-full md:w-auto">
+            <Input
+              placeholder="Search products..."
+              value={search}
+              onChange={(e) => { setSearch((e.target as HTMLInputElement).value); setPage(1); }}
+              className="rounded-none md:w-64"
+            />
           {/* Mobile Filter */}
           <Sheet>
             <SheetTrigger asChild>

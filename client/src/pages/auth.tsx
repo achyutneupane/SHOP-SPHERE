@@ -1,22 +1,55 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLocation } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { useToast } from '@/hooks/use-toast';
+import api from '@/lib/api';
 
 export default function AuthPage() {
-  const { login } = useStore();
+  const { login, user } = useStore();
   const [, setLocation] = useLocation();
+  const { toast } = useToast();
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [showReset, setShowReset] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetPending, setResetPending] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // If already logged in, bounce away from auth routes
+  useEffect(() => {
+    if (!user) return;
+    const target = user.role === 'admin' ? '/admin' : '/';
+    setLocation(target);
+  }, [user, setLocation]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    login(email, isAdmin ? 'admin' : 'customer');
-    setLocation(isAdmin ? '/admin' : '/');
+    try {
+      await login(email, password, isAdmin ? 'admin' : 'customer');
+      setLocation(isAdmin ? '/admin' : '/');
+    } catch (err) {
+      // login will show toast on failure
+    }
+  };
+
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetEmail) return;
+    setResetPending(true);
+    try {
+      await api.requestPasswordReset(resetEmail);
+      toast({ title: 'Check your email', description: 'If an account exists, you will receive reset instructions shortly.' });
+      setShowReset(false);
+      setResetEmail('');
+    } catch (err: any) {
+      toast({ title: 'Unable to send reset link', description: typeof err === 'string' ? err : (err?.detail || 'Please try again later.'), variant: 'destructive' });
+    } finally {
+      setResetPending(false);
+    }
   };
 
   return (
@@ -53,6 +86,13 @@ export default function AuthPage() {
                 required
                 className="rounded-none h-11"
               />
+              <button
+                type="button"
+                onClick={() => setShowReset((v) => !v)}
+                className="text-xs text-primary underline hover:text-primary/80"
+              >
+                Forgot password?
+              </button>
             </div>
             
             <div className="flex items-center space-x-2 py-2">
@@ -70,11 +110,31 @@ export default function AuthPage() {
               {isLogin ? 'Sign In' : 'Create Account'}
             </Button>
 
+            {showReset && (
+              <div className="border rounded-none p-3 space-y-3">
+                <p className="text-sm font-medium">Reset password</p>
+                <p className="text-xs text-muted-foreground">Enter the email associated with your account and we will send reset instructions.</p>
+                <form onSubmit={handleReset} className="space-y-2">
+                  <Input
+                    type="email"
+                    placeholder="you@example.com"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    required
+                    className="rounded-none h-10"
+                  />
+                  <Button type="submit" className="w-full h-10 rounded-none" disabled={resetPending}>
+                    {resetPending ? 'Sending...' : 'Send reset link'}
+                  </Button>
+                </form>
+              </div>
+            )}
+
             <div className="text-center mt-4 text-sm text-muted-foreground">
               {isLogin ? "Don't have an account? " : "Already have an account? "}
               <button 
                 type="button"
-                onClick={() => setIsLogin(!isLogin)}
+                onClick={() => setLocation(isLogin ? '/signup' : '/login')}
                 className="underline hover:text-primary font-medium"
               >
                 {isLogin ? 'Sign up' : 'Login'}
