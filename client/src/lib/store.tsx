@@ -323,7 +323,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Hydrate user from stored JWT on refresh
   useEffect(() => {
     const token = getToken();
-    if (!token || user) return;
+    if (!token) return;
     (async () => {
       try {
         const profile = await api.getMe();
@@ -334,7 +334,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         logout();
       }
     })();
-  }, [user]);
+  }, []);
 
   // When user logs in, sync local cart to backend and pull active cart
   useEffect(() => {
